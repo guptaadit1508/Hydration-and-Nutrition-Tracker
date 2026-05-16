@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+{% block page_subtitle %}Deep dive into your nutrition and hydration trends{% endblock %}
+
+{% block content %}
+
+<!-- Stats Summary -->
+<div class="grid grid-4 mb-6">
+  <div class="glass glass-hover stat-card card-calories">
+    <span class="stat-icon">🔥</span>
+    <div class="stat-label">Calories Today</div>
+    <div class="stat-value">{{ stats.total_calories | int }}<span class="stat-unit">kcal</span></div>
+    <div class="progress-container">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-calories" style="width:{{ stats.cal_pct }}%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="glass glass-hover stat-card card-water">
+    <span class="stat-icon">💧</span>
+    <div class="stat-label">Water Today</div>
+    <div class="stat-value">{{ stats.total_water | int }}<span class="stat-unit">ml</span></div>
+    <div class="progress-container">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-water" style="width:{{ stats.water_pct }}%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="glass glass-hover stat-card card-protein">
+    <span class="stat-icon">💪</span>
+    <div class="stat-label">Protein</div>
+    <div class="stat-value">{{ stats.total_protein | int }}<span class="stat-unit">g</span></div>
+    <div class="progress-container">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-protein" style="width:{{ [((stats.total_protein/50)*100)|int, 100]|min }}%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="glass glass-hover stat-card card-fat">
+    <span class="stat-icon">🌾</span>
+    <div class="stat-label">Carbs</div>
+    <div class="stat-value">{{ stats.total_carbs | int }}<span class="stat-unit">g</span></div>
+    <div class="progress-container">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="background:linear-gradient(90deg,var(--secondary),var(--secondary-light)); width:{{ [((stats.total_carbs/300)*100)|int, 100]|min }}%"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="grid grid-2 mb-6">
+
+  <!-- Calorie Bar Chart (7 days) -->
+  <div class="glass p-6">
+    <div class="section-header">
+      <div>
+        <div class="section-title">📊 7-Day Calorie Intake</div>
+        <div class="section-subtitle">Daily calories vs. goal</div>
+      </div>
+      <span class="badge badge-primary">Weekly</span>
+    </div>
+    <div class="chart-container" style="height:240px;">
+      <canvas id="calBarChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Macro Pie Chart -->
+  <div class="glass p-6">
+    <div class="section-header">
+      <div>
+        <div class="section-title">🥧 Today's Macros</div>
+        <div class="section-subtitle">Protein, Carbs, Fat breakdown</div>
+      </div>
+      <span class="badge badge-info">Today</span>
+    </div>
+    <div class="chart-container" style="height:200px;">
+      <canvas id="macroPieChart"></canvas>
+    </div>
+    <div style="display:flex; justify-content:space-around; margin-top:12px;">
+      {% for name, val, color in [('Protein', stats.total_protein, '#10b981'), ('Carbs', stats.total_carbs, '#2563eb'), ('Fat', stats.total_fat, '#f59e0b')] %}
+      <div class="text-center">
+        <div style="width:10px;height:10px;background:{{ color }};border-radius:50%;margin:0 auto 4px;"></div>
+        <div style="font-size:11px;color:var(--text-muted);">{{ name }}</div>
+        <div style="font-size:14px;font-weight:700;">{{ val | round(1) }}g</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+</div>
+
+<div class="grid grid-2 mb-6">
+
+  <!-- Water Line Chart -->
+  <div class="glass p-6">
+    <div class="section-header">
+      <div>
+        <div class="section-title">💧 7-Day Water Intake</div>
+        <div class="section-subtitle">Daily hydration trend</div>
+      </div>
+      <span class="badge" style="background:rgba(6,182,212,0.2);color:#06b6d4;">Hydration</span>
+    </div>
+    <div class="chart-container" style="height:240px;">
+      <canvas id="waterLineChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Weekly Progress (4-week bar) -->
+  <div class="glass p-6">
+    <div class="section-header">
+      <div>
+        <div class="section-title">📅 Monthly Trend</div>
+        <div class="section-subtitle">Weekly calorie totals (last 4 weeks)</div>
+      </div>
+      <span class="badge badge-success">Monthly</span>
+    </div>
+    <div class="chart-container" style="height:240px;">
+      <canvas id="monthlyChart"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<!-- Insights Summary -->
+<div class="glass p-6">
+  <div class="section-header">
+    <div class="section-title">🧠 Analytics Summary</div>
+    <div class="section-subtitle">Key insights from your data</div>
+  </div>
+  <div class="grid grid-3">
+    {% set cal_data = cal_data | from_json %}
+    {% set water_data_vals = water_data | from_json %}
+    {% set avg_cal = (cal_data | sum / (cal_data | length)) if cal_data | length else 0 %}
+    {% set avg_water = (water_data_vals | sum / (water_data_vals | length)) if water_data_vals | length else 0 %}
+
+    <div class="glass p-6 glass-hover" style="text-align:center;">
+      <div style="font-size:28px; margin-bottom:8px;">📈</div>
+      <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">7-Day Avg Calories</div>
+      <div style="font-size:28px; font-weight:800; color:var(--primary-light);">{{ avg_cal | round | int }}</div>
+      <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">kcal / day</div>
+    </div>
+
+    <div class="glass p-6 glass-hover" style="text-align:center;">
+      <div style="font-size:28px; margin-bottom:8px;">💧</div>
+      <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">7-Day Avg Water</div>
+      <div style="font-size:28px; font-weight:800; color:#06b6d4;">{{ avg_water | round | int }}</div>
+      <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">ml / day</div>
+    </div>
+
+    <div class="glass p-6 glass-hover" style="text-align:center;">
+      <div style="font-size:28px; margin-bottom:8px;">🎯</div>
+      <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">Goal Achievement</div>
+      <div style="font-size:28px; font-weight:800; color:var(--success);">
+        {{ [(((avg_cal / stats.settings.daily_calorie_goal) * 100) | round | int), 100] | min }}%
+      </div>
+      <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">calorie goal avg</div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const labels       = {{ labels | safe }};
+  const calData      = {{ cal_data | safe }};
+  const waterData    = {{ water_data | safe }};
+  const macroLabels  = {{ macro_labels | safe }};
+  const macroData    = {{ macro_data | safe }};
+  const weeklyLabels = {{ weekly_labels | safe }};
+  const weeklyCal    = {{ weekly_cal | safe }};
+  const calGoal      = {{ stats.settings.daily_calorie_goal }};
+  const waterGoal    = {{ stats.settings.daily_water_goal_ml }};
+
+  const tooltipDefaults = {
+    backgroundColor: 'rgba(15,12,41,0.95)',
+    borderColor: 'rgba(124,58,237,0.3)',
+    borderWidth: 1,
+    titleColor: '#f0f0ff',
+    bodyColor: '#a0a8c0',
+    padding: 12,
+    cornerRadius: 10
+  };
+
+  const scaleDefaults = {
+    grid: { color: 'rgba(255,255,255,0.04)' },
+    ticks: { color: 'rgba(240,240,255,0.5)', font: { size: 11 } }
+  };
+
+  // --- Calorie Bar Chart ---
+  new Chart(document.getElementById('calBarChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Calories',
+          data: calData,
+          backgroundColor: calData.map(v => v > calGoal
+            ? 'rgba(239,68,68,0.7)'
+            : 'rgba(124,58,237,0.7)'),
+          borderColor: calData.map(v => v > calGoal ? '#ef4444' : '#7c3aed'),
+          borderWidth: 1.5,
+          borderRadius: 8
+        },
+        {
+          label: 'Goal',
+          data: Array(7).fill(calGoal),
+          type: 'line',
+          borderColor: 'rgba(245,158,11,0.7)',
+          borderWidth: 2,
+          borderDash: [6, 3],
+          pointRadius: 0,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: 'rgba(240,240,255,0.7)', font: { size: 12 } } }, tooltip: tooltipDefaults },
+      scales: { x: scaleDefaults, y: scaleDefaults }
+    }
+  });
+
+  // --- Macro Pie ---
+  const total = macroData.reduce((a, b) => a + b, 0);
+  new Chart(document.getElementById('macroPieChart'), {
+    type: 'doughnut',
+    data: {
+      labels: macroLabels,
+      datasets: [{
+        data: total > 0 ? macroData : [1, 3, 1],
+        backgroundColor: ['rgba(16,185,129,0.8)','rgba(37,99,235,0.8)','rgba(245,158,11,0.8)'],
+        borderColor: ['#10b981','#2563eb','#f59e0b'],
+        borderWidth: 2, hoverOffset: 8
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '60%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...tooltipDefaults, callbacks: { label: c => ` ${c.label}: ${c.raw.toFixed(1)}g` } }
+      }
+    }
+  });
+
+  // --- Water Line Chart ---
+  new Chart(document.getElementById('waterLineChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Water (ml)',
+        data: waterData,
+        borderColor: '#06b6d4',
+        backgroundColor: 'rgba(6,182,212,0.12)',
+        borderWidth: 2.5,
+        pointBackgroundColor: '#06b6d4',
+        pointRadius: 5, pointHoverRadius: 7,
+        tension: 0.4, fill: true
+      }, {
+        label: 'Goal',
+        data: Array(7).fill(waterGoal),
+        borderColor: 'rgba(16,185,129,0.5)',
+        borderWidth: 2, borderDash: [5, 3],
+        pointRadius: 0, fill: false
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: 'rgba(240,240,255,0.7)', font: { size: 12 } } }, tooltip: tooltipDefaults },
+      scales: { x: scaleDefaults, y: scaleDefaults }
+    }
+  });
+
+  // --- Monthly Bar ---
+  new Chart(document.getElementById('monthlyChart'), {
+    type: 'bar',
+    data: {
+      labels: weeklyLabels,
+      datasets: [{
+        label: 'Total Calories',
+        data: weeklyCal,
+        backgroundColor: ['rgba(124,58,237,0.6)','rgba(37,99,235,0.6)','rgba(6,182,212,0.6)','rgba(16,185,129,0.6)'],
+        borderColor: ['#7c3aed','#2563eb','#06b6d4','#10b981'],
+        borderWidth: 1.5, borderRadius: 10, borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: 'rgba(240,240,255,0.7)', font: { size: 12 } } }, tooltip: tooltipDefaults },
+      scales: { x: scaleDefaults, y: scaleDefaults }
+    }
+  });
+</script>
+{% endblock %}

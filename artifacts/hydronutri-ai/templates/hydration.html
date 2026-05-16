@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Hydration{% endblock %}
+{% block page_title %}Hydration{% endblock %}
+{% block page_subtitle %}Track your daily water intake and stay hydrated{% endblock %}
+
+{% block content %}
+
+<!-- Stats Row -->
+<div class="grid grid-3 mb-6">
+  <div class="glass glass-hover stat-card card-water">
+    <span class="stat-icon">💧</span>
+    <div class="stat-label">Water Today</div>
+    <div class="stat-value">{{ stats.total_water | int }}<span class="stat-unit">ml</span></div>
+    <div class="stat-sub">Goal: {{ stats.settings.daily_water_goal_ml | int }} ml</div>
+    <div class="progress-container">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-water" style="width:{{ stats.water_pct }}%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="glass glass-hover stat-card">
+    <span class="stat-icon">🏆</span>
+    <div class="stat-label">Hydration Level</div>
+    <div class="stat-value">{{ stats.water_pct }}<span class="stat-unit">%</span></div>
+    <div class="stat-sub">
+      {% if stats.water_pct >= 100 %}Excellent!{% elif stats.water_pct >= 70 %}Good{% elif stats.water_pct >= 40 %}Fair{% else %}Low{% endif %}
+    </div>
+    {% if stats.water_pct >= 100 %}
+      <span class="stat-trend trend-up">✓ Goal reached</span>
+    {% elif stats.water_pct >= 60 %}
+      <span class="stat-trend trend-neutral">→ On track</span>
+    {% else %}
+      <span class="stat-trend trend-down">↓ Drink more</span>
+    {% endif %}
+  </div>
+  <div class="glass glass-hover stat-card">
+    <span class="stat-icon">🎯</span>
+    <div class="stat-label">Remaining</div>
+    <div class="stat-value">
+      {% set remaining = [stats.settings.daily_water_goal_ml - stats.total_water, 0] | max %}
+      {{ remaining | int }}<span class="stat-unit">ml</span>
+    </div>
+    <div class="stat-sub">{{ today_water | length }} logs today</div>
+    {% if remaining == 0 %}
+      <span class="stat-trend trend-up">Goal complete!</span>
+    {% else %}
+      <span class="stat-trend trend-neutral">≈ {{ (remaining / 250) | round(1) }} glasses left</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-2-1">
+
+  <!-- Left -->
+  <div style="display:flex; flex-direction:column; gap:20px;">
+
+    <!-- Log Water Form -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div class="section-title">💧 Log Water Intake</div>
+        <div class="section-subtitle">Enter amount in millilitres</div>
+      </div>
+
+      {% if message %}
+      <div class="alert alert-success">✅ {{ message }}</div>
+      {% endif %}
+      {% if error %}
+      <div class="alert alert-danger">⚠️ {{ error }}</div>
+      {% endif %}
+
+      <!-- Quick buttons -->
+      <p style="font-size:13px; font-weight:600; color:var(--text-secondary); margin-bottom:12px;">Quick Add</p>
+      <div class="grid grid-4 mb-4">
+        {% for amount in [150, 250, 350, 500] %}
+        <button class="water-quick-btn" onclick="setWaterAmount({{ amount }})">
+          💧 {{ amount }}ml
+        </button>
+        {% endfor %}
+      </div>
+
+      <form method="POST" action="{{ url_for('hydration') }}">
+        <div class="form-group">
+          <label class="form-label">Amount (ml)</label>
+          <input type="number" name="water_amount" id="waterAmountInput" class="form-control"
+                 placeholder="e.g. 250" min="1" max="5000" step="1" />
+        </div>
+
+        <div style="display:flex; gap:10px;">
+          <button type="submit" class="btn btn-success" style="flex:1; justify-content:center;">
+            💧 Log Water
+          </button>
+          <button type="button" class="btn btn-outline" onclick="setWaterAmount(250)">Reset</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Today's Water Log Table -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div class="section-title">📋 Today's Log</div>
+        <span class="badge badge-info">{{ today_water | length }} entries</span>
+      </div>
+
+      {% if today_water %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Amount</th>
+            <th>Equivalent</th>
+            <th>Time</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for w in today_water %}
+          <tr>
+            <td style="color:var(--text-muted);">{{ loop.index }}</td>
+            <td><span class="font-bold" style="color:#06b6d4;">{{ w.amount_ml | int }} ml</span></td>
+            <td style="font-size:12px; color:var(--text-muted);">
+              {% if w.amount_ml <= 150 %}Small cup
+              {% elif w.amount_ml <= 250 %}Glass
+              {% elif w.amount_ml <= 400 %}Large glass
+              {% elif w.amount_ml <= 600 %}Bottle
+              {% else %}Large bottle{% endif %}
+            </td>
+            <td style="color:var(--text-muted); font-size:12px;">{{ w.logged_at.strftime('%I:%M %p') }}</td>
+            <td>
+              <form method="POST" action="{{ url_for('delete_water_log', log_id=w.id) }}" style="display:inline;">
+                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Remove this entry?')">✕</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr style="border-top:2px solid var(--glass-border);">
+            <td colspan="1" style="font-weight:700;">Total</td>
+            <td style="font-weight:800; color:#06b6d4;">{{ stats.total_water | int }} ml</td>
+            <td colspan="3" style="font-size:12px; color:var(--text-muted);">
+              ≈ {{ (stats.total_water / 250) | round(1) }} glasses
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">💧</div>
+        <div class="empty-title">No water logged yet</div>
+        <div class="empty-sub">Use the form above to log your first glass</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right: Visual + Tips -->
+  <div style="display:flex; flex-direction:column; gap:20px;">
+
+    <!-- Water Circle Visual -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div class="section-title">💦 Hydration Level</div>
+      </div>
+
+      <div class="hydration-visual">
+        <div class="water-circle-container">
+          <div class="water-circle-bg" id="waterCircle">
+            <div class="water-fill" id="waterFill" style="height: {{ stats.water_pct }}%">
+              <div class="water-wave"></div>
+            </div>
+            <div class="water-circle-text">
+              <div class="water-pct" id="waterPct">{{ stats.water_pct }}%</div>
+              <div class="water-pct-label">Hydrated</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="text-align:center;">
+          <div style="font-size:24px; font-weight:800; color:#06b6d4;">{{ stats.total_water | int }} ml</div>
+          <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">of {{ stats.settings.daily_water_goal_ml | int }} ml goal</div>
+        </div>
+
+        <!-- Mini progress labels -->
+        <div style="width:100%; display:flex; flex-direction:column; gap:8px;">
+          {% for label, pct in [('25%', 25), ('50%', 50), ('75%', 75), ('100%', 100)] %}
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div style="width:36px; font-size:11px; color:var(--text-muted);">{{ label }}</div>
+            <div class="progress-bar-track" style="flex:1;">
+              <div class="progress-bar-fill fill-water" style="width:{{ [stats.water_pct, pct] | min }}%; opacity:{% if stats.water_pct >= pct %}1{% else %}0.3{% endif %}"></div>
+            </div>
+            <div style="font-size:16px;">{% if stats.water_pct >= pct %}✓{% else %}○{% endif %}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Hydration Tips -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div class="section-title">💡 Hydration Tips</div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        {% for tip in [
+          ('☀️', 'Start your day with a glass of water before coffee or tea'),
+          ('⏰', 'Set a reminder every 2 hours to drink at least 250ml'),
+          ('🍋', 'Add lemon or cucumber slices to make water more appealing'),
+          ('🏃', 'Increase intake by 500ml for every 30 min of exercise'),
+          ('🌡️', 'Hot weather means you need 20-30% more water than usual')
+        ] %}
+        <div style="display:flex; align-items:flex-start; gap:10px;">
+          <span style="font-size:18px; flex-shrink:0;">{{ tip[0] }}</span>
+          <span style="font-size:13px; color:var(--text-secondary); line-height:1.5;">{{ tip[1] }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function setWaterAmount(amount) {
+    document.getElementById('waterAmountInput').value = amount;
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}HydroNutri AI{% endblock %} — HydroNutri AI</title>
+  <meta name="description" content="AI-powered nutrition and hydration tracking dashboard" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- App CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div>
+    <div class="spinner"></div>
+    <div class="spinner-inner"></div>
+  </div>
+  <p class="loading-text">HYDRONUTRI AI</p>
+</div>
+
+<!-- Sidebar Overlay (mobile) -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<div class="app-wrapper">
+
+  <!-- ==================== Sidebar ==================== -->
+  <aside class="sidebar" id="sidebar">
+    <!-- Brand -->
+    <div class="sidebar-brand">
+      <a href="{{ url_for('dashboard') }}" class="brand-logo">
+        <div class="brand-icon">💧</div>
+        <div class="brand-text">
+          <div class="brand-name">HydroNutri AI</div>
+          <div class="brand-tagline">Smart Health Tracking</div>
+        </div>
+      </a>
+    </div>
+
+    <!-- User -->
+    <div class="sidebar-user">
+      <div class="user-avatar" id="userAvatarInitial">{{ user_initial }}</div>
+      <div class="user-info">
+        <div class="user-name" id="userNameDisplay">{{ user_name }}</div>
+        <div class="user-status">Active today</div>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Main</div>
+
+      <a href="{{ url_for('dashboard') }}"
+         class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+        <span class="nav-icon">🏠</span>
+        Dashboard
+      </a>
+
+      <a href="{{ url_for('nutrition') }}"
+         class="nav-link {% if active_page == 'nutrition' %}active{% endif %}">
+        <span class="nav-icon">🥗</span>
+        Nutrition
+      </a>
+
+      <a href="{{ url_for('hydration') }}"
+         class="nav-link {% if active_page == 'hydration' %}active{% endif %}">
+        <span class="nav-icon">💧</span>
+        Hydration
+      </a>
+
+      <div class="nav-section-label" style="margin-top:8px">Insights</div>
+
+      <a href="{{ url_for('analytics') }}"
+         class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
+        <span class="nav-icon">📊</span>
+        Analytics
+        <span class="nav-badge">Live</span>
+      </a>
+
+      <div class="nav-section-label" style="margin-top:8px">Account</div>
+
+      <a href="{{ url_for('settings') }}"
+         class="nav-link {% if active_page == 'settings' %}active{% endif %}">
+        <span class="nav-icon">⚙️</span>
+        Settings
+      </a>
+    </nav>
+
+    <!-- Footer -->
+    <div class="sidebar-footer">
+      <button class="sidebar-footer-btn" onclick="toggleTheme()">
+        <span id="themeIcon">🌙</span>
+        <span id="themeLabel">Light Mode</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== Main Content ==================== -->
+  <div class="main-content">
+
+    <!-- Top Navbar -->
+    <nav class="top-navbar">
+      <div class="navbar-left">
+        <button class="mobile-menu-btn" onclick="openSidebar()">☰</button>
+        <div>
+          <div class="page-title">{% block page_title %}Dashboard{% endblock %}</div>
+          <div class="page-subtitle">{% block page_subtitle %}Today's overview{% endblock %}</div>
+        </div>
+      </div>
+
+      <div class="navbar-right">
+        <div class="date-display" id="currentDate"></div>
+
+        <!-- Notification Button -->
+        <div style="position:relative">
+          <button class="navbar-btn" onclick="toggleNotifPanel()" id="notifBtn" title="Notifications">
+            🔔
+            <span class="notif-dot"></span>
+          </button>
+
+          <!-- Notification Dropdown -->
+          <div class="notif-dropdown" id="notifDropdown">
+            <div class="notif-header">
+              <span class="notif-header-title">Notifications</span>
+              <span class="mark-read" onclick="markAllRead()">Mark all read</span>
+            </div>
+
+            <div class="notif-item unread">
+              <div class="notif-icon notif-icon-water">💧</div>
+              <div class="notif-body">
+                <div class="notif-title">Hydration Reminder</div>
+                <div class="notif-desc">You haven't logged water in 2 hours</div>
+                <div class="notif-time">5 min ago</div>
+              </div>
+            </div>
+            <div class="notif-item unread">
+              <div class="notif-icon notif-icon-goal">🏆</div>
+              <div class="notif-body">
+                <div class="notif-title">Daily Goal Check-in</div>
+                <div class="notif-desc">You're 60% towards your calorie goal</div>
+                <div class="notif-time">1 hour ago</div>
+              </div>
+            </div>
+            <div class="notif-item">
+              <div class="notif-icon notif-icon-food">🥗</div>
+              <div class="notif-body">
+                <div class="notif-title">Lunch Time</div>
+                <div class="notif-desc">Remember to log your midday meal</div>
+                <div class="notif-time">2 hours ago</div>
+              </div>
+            </div>
+            <div class="notif-item">
+              <div class="notif-icon notif-icon-warn">⚡</div>
+              <div class="notif-body">
+                <div class="notif-title">AI Insight Ready</div>
+                <div class="notif-desc">New personalized recommendations available</div>
+                <div class="notif-time">3 hours ago</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings quick link -->
+        <a href="{{ url_for('settings') }}" class="navbar-btn" title="Settings">⚙️</a>
+      </div>
+    </nav>
+
+    <!-- Page Content -->
+    <main class="page-content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- App JS -->
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}{{ today }} — Your daily health snapshot{% endblock %}
+
+{% block content %}
+
+<!-- ====== Stats Row ====== -->
+<div class="grid grid-4 mb-6">
+
+  <!-- Calories -->
+  <div class="glass glass-hover stat-card card-calories">
+    <span class="stat-icon">🔥</span>
+    <div class="stat-label">Calories Today</div>
+    <div class="stat-value">
+      <span class="counter" data-target="{{ stats.total_calories }}">0</span>
+      <span class="stat-unit">kcal</span>
+    </div>
+    <div class="stat-sub">Goal: {{ stats.settings.daily_calorie_goal | int }} kcal</div>
+    <div class="progress-container">
+      <div class="progress-label-row">
+        <span>Progress</span>
+        <span>{{ stats.cal_pct }}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-calories" style="width: {{ stats.cal_pct }}%"></div>
+      </div>
+    </div>
+    {% if stats.cal_pct >= 90 %}
+      <span class="stat-trend trend-up">↑ On track</span>
+    {% elif stats.cal_pct >= 50 %}
+      <span class="stat-trend trend-neutral">→ In progress</span>
+    {% else %}
+      <span class="stat-trend trend-down">↓ Needs more</span>
+    {% endif %}
+  </div>
+
+  <!-- Water -->
+  <div class="glass glass-hover stat-card card-water">
+    <span class="stat-icon">💧</span>
+    <div class="stat-label">Water Intake</div>
+    <div class="stat-value">
+      <span class="counter" data-target="{{ stats.total_water }}">0</span>
+      <span class="stat-unit">ml</span>
+    </div>
+    <div class="stat-sub">Goal: {{ stats.settings.daily_water_goal_ml | int }} ml</div>
+    <div class="progress-container">
+      <div class="progress-label-row">
+        <span>Hydration</span>
+        <span>{{ stats.water_pct }}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-water" style="width: {{ stats.water_pct }}%"></div>
+      </div>
+    </div>
+    {% if stats.water_pct >= 100 %}
+      <span class="stat-trend trend-up">✓ Goal reached</span>
+    {% elif stats.water_pct >= 60 %}
+      <span class="stat-trend trend-neutral">→ Good progress</span>
+    {% else %}
+      <span class="stat-trend trend-down">↓ Drink more</span>
+    {% endif %}
+  </div>
+
+  <!-- Protein -->
+  <div class="glass glass-hover stat-card card-protein">
+    <span class="stat-icon">💪</span>
+    <div class="stat-label">Protein</div>
+    <div class="stat-value">
+      <span class="counter" data-target="{{ stats.total_protein }}">0</span>
+      <span class="stat-unit">g</span>
+    </div>
+    <div class="stat-sub">Daily intake logged</div>
+    <div class="progress-container">
+      <div class="progress-label-row">
+        <span>vs. 50g goal</span>
+        <span>{{ [((stats.total_protein / 50) * 100) | int, 100] | min }}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-protein" style="width: {{ [((stats.total_protein / 50) * 100) | int, 100] | min }}%"></div>
+      </div>
+    </div>
+    <span class="stat-trend trend-up">↑ Essential macro</span>
+  </div>
+
+  <!-- Fat -->
+  <div class="glass glass-hover stat-card card-fat">
+    <span class="stat-icon">⚡</span>
+    <div class="stat-label">Total Fat</div>
+    <div class="stat-value">
+      <span class="counter" data-target="{{ stats.total_fat }}">0</span>
+      <span class="stat-unit">g</span>
+    </div>
+    <div class="stat-sub">Carbs: {{ stats.total_carbs }}g</div>
+    <div class="progress-container">
+      <div class="progress-label-row">
+        <span>vs. 65g limit</span>
+        <span>{{ [((stats.total_fat / 65) * 100) | int, 100] | min }}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill fill-fat" style="width: {{ [((stats.total_fat / 65) * 100) | int, 100] | min }}%"></div>
+      </div>
+    </div>
+    <span class="stat-trend trend-neutral">→ Healthy fats</span>
+  </div>
+
+</div>
+
+<!-- ====== Main Grid ====== -->
+<div class="grid grid-2-1">
+
+  <!-- Left Column -->
+  <div style="display: flex; flex-direction: column; gap: 20px;">
+
+    <!-- AI Recommendations -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div>
+          <div class="section-title">✨ AI Recommendations</div>
+          <div class="section-subtitle">Personalized insights based on your data</div>
+        </div>
+        <span class="badge badge-primary">AI</span>
+      </div>
+
+      {% for rec in recs %}
+      <div class="glass rec-card rec-type-{{ rec.type }}">
+        <div class="rec-icon">{{ rec.icon }}</div>
+        <div class="rec-content">
+          <div class="rec-title">{{ rec.title }}</div>
+          <div class="rec-text">{{ rec.text }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Weekly Trend Chart -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div>
+          <div class="section-title">📈 Weekly Trend</div>
+          <div class="section-subtitle">Last 7 days overview</div>
+        </div>
+        <a href="{{ url_for('analytics') }}" class="btn btn-outline btn-sm">Full Report →</a>
+      </div>
+      <div class="chart-container" style="height:220px">
+        <canvas id="weeklyChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right Column -->
+  <div style="display: flex; flex-direction: column; gap: 20px;">
+
+    <!-- Daily Goals Summary -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div class="section-title">🎯 Daily Goals</div>
+      </div>
+
+      <div style="margin-bottom: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:13px; font-weight:600;">🔥 Calories</span>
+          <span style="font-size:13px; color:var(--text-muted);">{{ stats.total_calories | int }} / {{ stats.settings.daily_calorie_goal | int }}</span>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill fill-calories" style="width:{{ stats.cal_pct }}%"></div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:13px; font-weight:600;">💧 Water</span>
+          <span style="font-size:13px; color:var(--text-muted);">{{ stats.total_water | int }}ml / {{ stats.settings.daily_water_goal_ml | int }}ml</span>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill fill-water" style="width:{{ stats.water_pct }}%"></div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:13px; font-weight:600;">💪 Protein</span>
+          <span style="font-size:13px; color:var(--text-muted);">{{ stats.total_protein | int }}g / 50g</span>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill fill-protein" style="width:{{ [((stats.total_protein / 50) * 100) | int, 100] | min }}%"></div>
+        </div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:13px; font-weight:600;">⚡ Fat</span>
+          <span style="font-size:13px; color:var(--text-muted);">{{ stats.total_fat | int }}g / 65g</span>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill fill-fat" style="width:{{ [((stats.total_fat / 65) * 100) | int, 100] | min }}%"></div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px; display:flex; gap:10px;">
+        <a href="{{ url_for('nutrition') }}" class="btn btn-primary btn-sm" style="flex:1; justify-content:center;">Log Food</a>
+        <a href="{{ url_for('hydration') }}" class="btn btn-outline btn-sm" style="flex:1; justify-content:center; border-color:var(--accent); color:var(--accent);">Add Water</a>
+      </div>
+    </div>
+
+    <!-- Activity Feed -->
+    <div class="glass p-6">
+      <div class="section-header">
+        <div class="section-title">⚡ Activity Feed</div>
+      </div>
+
+      {% if recent_food or recent_water %}
+        {% for f in recent_food[:3] %}
+        <div class="activity-item">
+          <div class="activity-dot dot-food"></div>
+          <div class="activity-info">
+            <div class="activity-name">{{ f.food_name }}</div>
+            <div class="activity-time">{{ f.logged_at.strftime('%I:%M %p') }}</div>
+          </div>
+          <div class="activity-value">{{ f.calories | int }} kcal</div>
+        </div>
+        {% endfor %}
+        {% for w in recent_water[:2] %}
+        <div class="activity-item">
+          <div class="activity-dot dot-water"></div>
+          <div class="activity-info">
+            <div class="activity-name">Water logged</div>
+            <div class="activity-time">{{ w.logged_at.strftime('%I:%M %p') }}</div>
+          </div>
+          <div class="activity-value">{{ w.amount_ml | int }} ml</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon">📋</div>
+          <div class="empty-title">No activity yet</div>
+          <div class="empty-sub">Start logging food and water</div>
+        </div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Weekly chart data from Flask
+  fetch('/api/weekly-chart')
+    .then(r => r.json())
+    .then(data => {
+      const ctx = document.getElementById('weeklyChart').getContext('2d');
+      new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.labels,
+          datasets: [
+            {
+              label: 'Calories',
+              data: data.calories,
+              borderColor: '#7c3aed',
+              backgroundColor: 'rgba(124,58,237,0.12)',
+              borderWidth: 2.5,
+              pointBackgroundColor: '#7c3aed',
+              pointRadius: 5,
+              pointHoverRadius: 7,
+              tension: 0.4,
+              fill: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Water (ml)',
+              data: data.water,
+              borderColor: '#06b6d4',
+              backgroundColor: 'rgba(6,182,212,0.08)',
+              borderWidth: 2.5,
+              pointBackgroundColor: '#06b6d4',
+              pointRadius: 5,
+              pointHoverRadius: 7,
+              tension: 0.4,
+              fill: true,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: { color: 'rgba(240,240,255,0.7)', font: { size: 12 }, padding: 16, boxWidth: 12 }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(15,12,41,0.95)',
+              borderColor: 'rgba(124,58,237,0.3)',
+              borderWidth: 1,
+              titleColor: '#f0f0ff',
+              bodyColor: '#a0a8c0',
+              padding: 12,
+              cornerRadius: 10
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255,255,255,0.04)' },
+              ticks: { color: 'rgba(240,240,255,0.5)', font: { size: 12 } }
+            },
+            y: {
+              type: 'linear',
+              display: true,
+              position: 'left',
+              grid: { color: 'rgba(255,255,255,0.04)' },
+              ticks: { color: 'rgba(240,240,255,0.5)', font: { size: 11 } }
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              grid: { drawOnChartArea: false },
+              ticks: { color: 'rgba(6,182,212,0.7)', font: { size: 11 } }
+            }
+          }
+        }
+      });
+    });
+</script>
+{% endblock %}
