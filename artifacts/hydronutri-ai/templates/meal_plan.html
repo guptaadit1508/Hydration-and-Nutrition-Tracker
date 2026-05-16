@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+{% block title %}Meal Planner{% endblock %}
+{% block page_title %}Meal Planner{% endblock %}
+{% block page_subtitle %}AI-generated weekly plan tailored to your {{ calorie_target | int }} kcal goal{% endblock %}
+
+{% block content %}
+
+<!-- ====== Header Summary ====== -->
+<div class="grid grid-4 mb-6">
+
+  <div class="glass glass-hover stat-card card-calories">
+    <span class="stat-icon">📅</span>
+    <div class="stat-label">Week</div>
+    <div style="font-size:16px; font-weight:700; margin-top:4px;">{{ week_start }} – {{ week_end }}</div>
+    <div class="stat-sub">Current active plan</div>
+  </div>
+
+  <div class="glass glass-hover stat-card card-protein">
+    <span class="stat-icon">🎯</span>
+    <div class="stat-label">Daily Cal Target</div>
+    <div class="stat-value">{{ calorie_target | int }}<span class="stat-unit">kcal</span></div>
+    <div class="stat-sub">Your personal goal</div>
+  </div>
+
+  <div class="glass glass-hover stat-card card-fat">
+    <span class="stat-icon">📊</span>
+    <div class="stat-label">Avg Plan Calories</div>
+    <div class="stat-value">{{ week_avg_cal | int }}<span class="stat-unit">kcal</span></div>
+    <div class="stat-sub">Across 7 days</div>
+  </div>
+
+  <div class="glass glass-hover stat-card card-water">
+    <span class="stat-icon">🍽️</span>
+    <div class="stat-label">Meals Planned</div>
+    <div class="stat-value">28<span class="stat-unit"></span></div>
+    <div class="stat-sub">4 meals × 7 days</div>
+  </div>
+
+</div>
+
+<!-- ====== Controls ====== -->
+<div class="glass p-6 mb-6" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px;">
+  <div>
+    <div class="section-title">✨ AI Weekly Meal Plan</div>
+    <div class="section-subtitle">Balanced meals optimised for your calorie and macro goals. Click a day to expand details.</div>
+  </div>
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <!-- Calorie target override -->
+    <form method="POST" action="{{ url_for('regenerate_meal_plan') }}" style="display:flex; gap:8px; align-items:center;">
+      <input type="number" name="calorie_target" value="{{ calorie_target | int }}"
+             class="form-control" style="width:110px; padding:9px 12px;"
+             min="800" max="6000" step="50" title="Daily calorie target" />
+      <button type="submit" class="btn btn-primary">
+        🔄 Regenerate Plan
+      </button>
+    </form>
+    <a href="{{ url_for('nutrition') }}" class="btn btn-outline">
+      📋 View Log
+    </a>
+  </div>
+</div>
+
+<!-- ====== Weekly Grid ====== -->
+<div style="display:flex; flex-direction:column; gap:14px;" id="weekGrid">
+
+  {% for day in days %}
+  {% set d = plan[day] %}
+  {% set is_today = d.is_today %}
+  {% set is_past  = d.is_past %}
+
+  <div class="glass meal-day-card {% if is_today %}today-card{% elif is_past %}past-card{% endif %}"
+       id="day-{{ loop.index }}"
+       style="overflow:hidden; transition: all 0.35s cubic-bezier(0.4,0,0.2,1);">
+
+    <!-- Day Header (always visible, clickable) -->
+    <div class="meal-day-header"
+         onclick="toggleDay('day-{{ loop.index }}')"
+         style="display:flex; align-items:center; gap:16px; padding:18px 22px; cursor:pointer;">
+
+      <!-- Day label & date -->
+      <div style="min-width:130px;">
+        <div style="font-size:16px; font-weight:800; {% if is_today %}color:var(--primary-light);{% endif %}">
+          {% if is_today %}⭐ {{ day }}{% else %}{{ day }}{% endif %}
+        </div>
+        <div style="font-size:12px; color:var(--text-muted);">{{ d.date_display }}</div>
+      </div>
+
+      <!-- Meal emoji preview -->
+      <div style="display:flex; gap:6px; flex-wrap:wrap; flex:1;">
+        {% for slot, icon in [('breakfast','🌅'), ('lunch','☀️'), ('dinner','🌙'), ('snack','🍎')] %}
+        <div style="display:flex; align-items:center; gap:5px; background:var(--glass-bg);
+                    border:1px solid var(--glass-border); border-radius:8px; padding:5px 10px;">
+          <span style="font-size:13px;">{{ d[slot]['emoji'] }}</span>
+          <span style="font-size:12px; color:var(--text-secondary); font-weight:500; max-width:100px;
+                       overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            {{ d[slot]['name'] }}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- Total + adherence -->
+      <div style="text-align:right; min-width:110px;">
+        <div style="font-size:18px; font-weight:800;
+                    color:{% if d.adherence >= 90 %}var(--success){% elif d.adherence >= 70 %}var(--warning){% else %}var(--danger){% endif %};">
+          {{ d.total_calories | int }}
+        </div>
+        <div style="font-size:11px; color:var(--text-muted);">kcal · {{ d.adherence }}%</div>
+        <div class="progress-bar-track" style="margin-top:5px; height:4px;">
+          <div class="progress-bar-fill fill-calories" style="width:{{ d.adherence }}%; height:4px;"></div>
+        </div>
+      </div>
+
+      <!-- Status badges -->
+      <div style="min-width:80px; text-align:right;">
+        {% if is_today %}
+          <span class="badge badge-primary">Today</span>
+        {% elif is_past %}
+          <span class="badge" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">Past</span>
+        {% else %}
+          <span class="badge badge-info">Upcoming</span>
+        {% endif %}
+        <div style="font-size:18px; color:var(--text-muted); margin-top:6px;" class="chevron-{{ loop.index }}">›</div>
+      </div>
+    </div>
+
+    <!-- Expandable meal detail -->
+    <div class="meal-day-body" id="body-day-{{ loop.index }}"
+         style="display:none; border-top:1px solid var(--glass-border); padding:20px 22px;">
+
+      <div class="grid grid-4" style="margin-bottom:20px;">
+
+        {% for slot, label, icon in [('breakfast','Breakfast','🌅'), ('lunch','Lunch','☀️'), ('dinner','Dinner','🌙'), ('snack','Snack','🍎')] %}
+        {% set meal = d[slot] %}
+        <div class="glass p-6 glass-hover" style="border-radius:12px;">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+            <span style="font-size:13px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.6px;">{{ icon }} {{ label }}</span>
+          </div>
+          <div style="font-size:22px; margin-bottom:4px;">{{ meal.emoji }}</div>
+          <div style="font-size:14px; font-weight:700; margin-bottom:6px; line-height:1.3;">{{ meal.name }}</div>
+
+          <span class="badge {% if meal.tag in ['High Protein','Fitness','Athlete'] %}badge-success
+                              {% elif meal.tag in ['Weekend Treat','Pizza Night','Treat','Weekend'] %}badge-warning
+                              {% elif meal.tag in ['Low Fat','Light','Vegan'] %}badge-info
+                              {% else %}badge-primary{% endif %}"
+                style="margin-bottom:10px; display:inline-flex;">
+            {{ meal.tag }}
+          </span>
+
+          <!-- Items -->
+          <div style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">
+            {{ meal.ingredients | join(' · ') }}
+          </div>
+
+          <!-- Macros -->
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+            <div style="background:rgba(124,58,237,0.1); border-radius:6px; padding:6px; text-align:center;">
+              <div style="font-size:15px; font-weight:800; color:var(--primary-light);">{{ meal.calories | int }}</div>
+              <div style="font-size:10px; color:var(--text-muted);">kcal</div>
+            </div>
+            <div style="background:rgba(16,185,129,0.1); border-radius:6px; padding:6px; text-align:center;">
+              <div style="font-size:15px; font-weight:800; color:var(--success);">{{ meal.protein | round(1) }}g</div>
+              <div style="font-size:10px; color:var(--text-muted);">protein</div>
+            </div>
+            <div style="background:rgba(37,99,235,0.1); border-radius:6px; padding:6px; text-align:center;">
+              <div style="font-size:15px; font-weight:800; color:var(--secondary-light);">{{ meal.carbs | round(1) }}g</div>
+              <div style="font-size:10px; color:var(--text-muted);">carbs</div>
+            </div>
+            <div style="background:rgba(245,158,11,0.1); border-radius:6px; padding:6px; text-align:center;">
+              <div style="font-size:15px; font-weight:800; color:var(--warning);">{{ meal.fat | round(1) }}g</div>
+              <div style="font-size:10px; color:var(--text-muted);">fat</div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+
+      </div>
+
+      <!-- Day totals + log button -->
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;
+                  padding:16px 18px; background:var(--glass-bg); border:1px solid var(--glass-border);
+                  border-radius:12px;">
+        <div style="display:flex; gap:24px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.6px;">Total Calories</div>
+            <div style="font-size:22px; font-weight:800; color:var(--primary-light);">{{ d.total_calories | int }} kcal</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.6px;">Protein</div>
+            <div style="font-size:18px; font-weight:700; color:var(--success);">{{ d.total_protein | round(1) }}g</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.6px;">Carbs</div>
+            <div style="font-size:18px; font-weight:700; color:var(--secondary-light);">{{ d.total_carbs | round(1) }}g</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.6px;">Fat</div>
+            <div style="font-size:18px; font-weight:700; color:var(--warning);">{{ d.total_fat | round(1) }}g</div>
+          </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('log_meal_plan_day', day_name=day) }}">
+          <button type="submit" class="btn btn-success"
+            onclick="return confirm('Log all {{ day }} meals to your nutrition diary?')">
+            ✅ Log {{ day }}'s Meals
+          </button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+  {% endfor %}
+
+</div>
+
+<!-- ====== Weekly Summary Chart ====== -->
+<div class="glass p-6 mt-6">
+  <div class="section-header mb-4">
+    <div>
+      <div class="section-title">📈 Weekly Calorie Overview</div>
+      <div class="section-subtitle">Planned calories vs. your daily target across the week</div>
+    </div>
+  </div>
+  <div class="chart-container" style="height:200px;">
+    <canvas id="weeklyPlanChart"></canvas>
+  </div>
+</div>
+
+<!-- ====== Macro Balance Summary ====== -->
+<div class="grid grid-3 mt-6">
+  {% set avg_protein = (plan.values() | map(attribute='total_protein') | sum / 7) | round(1) %}
+  {% set avg_carbs   = (plan.values() | map(attribute='total_carbs')   | sum / 7) | round(1) %}
+  {% set avg_fat     = (plan.values() | map(attribute='total_fat')     | sum / 7) | round(1) %}
+
+  <div class="glass p-6 glass-hover text-center">
+    <div style="font-size:28px; margin-bottom:8px;">💪</div>
+    <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase; letter-spacing:0.6px;">Avg Daily Protein</div>
+    <div style="font-size:32px; font-weight:800; color:var(--success);">{{ avg_protein }}g</div>
+    <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">~{{ ((avg_protein * 4 / week_avg_cal) * 100) | round | int }}% of calories</div>
+  </div>
+  <div class="glass p-6 glass-hover text-center">
+    <div style="font-size:28px; margin-bottom:8px;">🌾</div>
+    <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase; letter-spacing:0.6px;">Avg Daily Carbs</div>
+    <div style="font-size:32px; font-weight:800; color:var(--secondary-light);">{{ avg_carbs }}g</div>
+    <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">~{{ ((avg_carbs * 4 / week_avg_cal) * 100) | round | int }}% of calories</div>
+  </div>
+  <div class="glass p-6 glass-hover text-center">
+    <div style="font-size:28px; margin-bottom:8px;">⚡</div>
+    <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase; letter-spacing:0.6px;">Avg Daily Fat</div>
+    <div style="font-size:32px; font-weight:800; color:var(--warning);">{{ avg_fat }}g</div>
+    <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">~{{ ((avg_fat * 9 / week_avg_cal) * 100) | round | int }}% of calories</div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Accordion toggle
+  function toggleDay(cardId) {
+    const body = document.getElementById('body-' + cardId);
+    const isOpen = body.style.display !== 'none';
+    // Close all
+    document.querySelectorAll('[id^="body-day-"]').forEach(b => b.style.display = 'none');
+    document.querySelectorAll('[class^="chevron-"]').forEach(c => c.textContent = '›');
+    // Open clicked
+    if (!isOpen) {
+      body.style.display = 'block';
+      // Rotate chevron
+      const num = cardId.replace('day-', '');
+      const chevron = document.querySelector('.chevron-' + num);
+      if (chevron) chevron.textContent = '⌄';
+    }
+  }
+
+  // Auto-open today's card
+  document.addEventListener('DOMContentLoaded', () => {
+    {% for day in days %}{% if plan[day].is_today %}
+    toggleDay('day-{{ loop.index }}');
+    {% endif %}{% endfor %}
+  });
+
+  // Weekly plan chart
+  const planLabels = {{ days | tojson }};
+  const planCals   = [{% for day in days %}{{ plan[day].total_calories }},{% endfor %}];
+  const target     = {{ calorie_target }};
+
+  const ctx = document.getElementById('weeklyPlanChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: planLabels.map(d => d.slice(0, 3)),
+      datasets: [
+        {
+          label: 'Planned Calories',
+          data: planCals,
+          backgroundColor: planCals.map((v, i) => {
+            {% for day in days %}
+            if (i === {{ loop.index0 }}) {
+              {% if plan[day].is_today %}return 'rgba(124,58,237,0.9)';
+              {% elif plan[day].is_past %}return 'rgba(124,58,237,0.3)';
+              {% else %}return 'rgba(124,58,237,0.6)';
+              {% endif %}
+            }
+            {% endfor %}
+            return 'rgba(124,58,237,0.6)';
+          }),
+          borderColor: 'rgba(124,58,237,1)',
+          borderWidth: 1.5,
+          borderRadius: 10,
+          borderSkipped: false
+        },
+        {
+          label: 'Daily Target',
+          data: Array(7).fill(target),
+          type: 'line',
+          borderColor: 'rgba(245,158,11,0.8)',
+          borderWidth: 2,
+          borderDash: [6, 3],
+          pointRadius: 0,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: 'rgba(240,240,255,0.7)', font: { size: 12 }, padding: 16, boxWidth: 12 } },
+        tooltip: {
+          backgroundColor: 'rgba(15,12,41,0.95)',
+          borderColor: 'rgba(124,58,237,0.3)',
+          borderWidth: 1,
+          titleColor: '#f0f0ff',
+          bodyColor: '#a0a8c0',
+          padding: 12, cornerRadius: 10
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: 'rgba(240,240,255,0.5)', font: { size: 12 } } },
+        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: 'rgba(240,240,255,0.5)', font: { size: 11 } } }
+      }
+    }
+  });
+</script>
+{% endblock %}

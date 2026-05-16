@@ -81,6 +81,13 @@
 
       <div class="nav-section-label" style="margin-top:8px">Insights</div>
 
+      <a href="{{ url_for('meal_plan') }}"
+         class="nav-link {% if active_page == 'meal_plan' %}active{% endif %}">
+        <span class="nav-icon">🍽️</span>
+        Meal Planner
+        <span class="nav-badge">AI</span>
+      </a>
+
       <a href="{{ url_for('analytics') }}"
          class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
         <span class="nav-icon">📊</span>

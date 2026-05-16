@@ -67,6 +67,15 @@ class AnalyticsSnapshot(db.Model):
     water_goal = db.Column(db.Float, default=2500)
 
 
+class WeeklyMealPlan(db.Model):
+    __tablename__ = "weekly_meal_plans"
+    id = db.Column(db.Integer, primary_key=True)
+    week_start = db.Column(db.Date, nullable=False)
+    plan_json = db.Column(db.Text, nullable=False)
+    calorie_target = db.Column(db.Float, default=2000)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 # ---------------------------------------------------------------------------
 # Built-in food database (calories per 100g or per typical serving)
 # ---------------------------------------------------------------------------
@@ -494,6 +503,226 @@ def api_today_stats():
 def api_weekly_chart():
     labels, cal_data, water_data = get_weekly_data()
     return jsonify({"labels": labels, "calories": cal_data, "water": water_data})
+
+
+# ---------------------------------------------------------------------------
+# Meal Plan Data — curated meals with full macro info
+# ---------------------------------------------------------------------------
+
+MEAL_POOL = {
+    "breakfast": [
+        {"name": "Oatmeal & Banana", "emoji": "🥣", "ingredients": ["Oatmeal", "Banana"], "calories": 263, "protein": 6.8, "carbs": 54, "fat": 3.6, "tag": "High Carb"},
+        {"name": "Scrambled Eggs & Toast", "emoji": "🍳", "ingredients": ["Eggs", "Bread", "Butter"], "calories": 338, "protein": 14.2, "carbs": 16, "fat": 17.5, "tag": "High Protein"},
+        {"name": "Greek Yogurt & Apple", "emoji": "🍶", "ingredients": ["Yogurt", "Apple"], "calories": 195, "protein": 17.5, "carbs": 31, "fat": 1, "tag": "Low Fat"},
+        {"name": "Pancake Stack", "emoji": "🥞", "ingredients": ["Pancake", "Banana"], "calories": 363, "protein": 7.9, "carbs": 65, "fat": 7.5, "tag": "Weekend Treat"},
+        {"name": "Smoothie & Cereal", "emoji": "🥤", "ingredients": ["Smoothie", "Cereal"], "calories": 310, "protein": 7.5, "carbs": 65, "fat": 3, "tag": "Quick & Easy"},
+        {"name": "Protein Shake & Banana", "emoji": "💪", "ingredients": ["Protein Shake", "Banana"], "calories": 255, "protein": 26.3, "carbs": 34, "fat": 3.4, "tag": "Athlete"},
+        {"name": "Avocado Toast & Egg", "emoji": "🥑", "ingredients": ["Avocado", "Bread", "Egg"], "calories": 403, "protein": 9.5, "carbs": 25.6, "fat": 28, "tag": "Trending"},
+        {"name": "Waffles & Fruit", "emoji": "🧇", "ingredients": ["Waffle", "Orange"], "calories": 280, "protein": 7.2, "carbs": 40, "fat": 11.2, "tag": "Weekend"},
+    ],
+    "lunch": [
+        {"name": "Chicken Rice Bowl", "emoji": "🍚", "ingredients": ["Chicken Breast", "Rice", "Broccoli"], "calories": 426, "protein": 38.7, "carbs": 56, "fat": 4.2, "tag": "Balanced"},
+        {"name": "Tuna Wrap", "emoji": "🌯", "ingredients": ["Tuna", "Wrap", "Spinach"], "calories": 433, "protein": 44, "carbs": 36.1, "fat": 2, "tag": "High Protein"},
+        {"name": "Pasta & Salad", "emoji": "🍝", "ingredients": ["Pasta", "Salad", "Cheese"], "calories": 353, "protein": 15.5, "carbs": 47.4, "fat": 11.6, "tag": "Italian"},
+        {"name": "Salmon Potato Bowl", "emoji": "🐟", "ingredients": ["Salmon", "Potato", "Spinach"], "calories": 378, "protein": 25.3, "carbs": 38.1, "fat": 13.3, "tag": "Omega-3"},
+        {"name": "Veggie Buddha Bowl", "emoji": "🥙", "ingredients": ["Rice", "Broccoli", "Carrot", "Avocado"], "calories": 518, "protein": 12, "carbs": 81, "fat": 22.6, "tag": "Vegan"},
+        {"name": "Turkey Sandwich", "emoji": "🥪", "ingredients": ["Sandwich", "Cheese", "Tomato"], "calories": 435, "protein": 22, "carbs": 43, "fat": 19, "tag": "Classic"},
+        {"name": "Soup & Bread", "emoji": "🍲", "ingredients": ["Soup", "Bread", "Cheese"], "calories": 267, "protein": 13, "carbs": 28.4, "fat": 10.5, "tag": "Light"},
+        {"name": "Chicken Salad Wrap", "emoji": "🥗", "ingredients": ["Chicken Breast", "Wrap", "Salad"], "calories": 495, "protein": 49, "carbs": 35, "fat": 14.6, "tag": "Fitness"},
+    ],
+    "dinner": [
+        {"name": "Grilled Salmon & Veggies", "emoji": "🍣", "ingredients": ["Salmon", "Broccoli", "Carrot"], "calories": 315, "protein": 25.6, "carbs": 23, "fat": 13.9, "tag": "Heart Healthy"},
+        {"name": "Steak & Mash", "emoji": "🥩", "ingredients": ["Steak", "Potato", "Spinach"], "calories": 441, "protein": 31.3, "carbs": 38.1, "fat": 18.3, "tag": "High Protein"},
+        {"name": "Pasta Bolognese", "emoji": "🍝", "ingredients": ["Pasta", "Steak", "Tomato"], "calories": 515, "protein": 34, "carbs": 49.8, "fat": 18.2, "tag": "Classic"},
+        {"name": "Chicken & Rice", "emoji": "🍗", "ingredients": ["Chicken", "Rice", "Salad"], "calories": 401, "protein": 43.3, "carbs": 45, "fat": 19.4, "tag": "Balanced"},
+        {"name": "Tuna & Veggies", "emoji": "🐠", "ingredients": ["Tuna", "Broccoli", "Potato"], "calories": 334, "protein": 33.3, "carbs": 48, "fat": 1.8, "tag": "Low Fat"},
+        {"name": "Pizza Night", "emoji": "🍕", "ingredients": ["Pizza", "Salad"], "calories": 325, "protein": 13.5, "carbs": 39, "fat": 10.3, "tag": "Treat"},
+        {"name": "Burger & Greens", "emoji": "🍔", "ingredients": ["Burger", "Salad", "Tomato"], "calories": 398, "protein": 21.1, "carbs": 34.8, "fat": 17.2, "tag": "Weekend"},
+        {"name": "Stir-Fry Chicken", "emoji": "🥘", "ingredients": ["Chicken Breast", "Broccoli", "Carrot", "Rice"], "calories": 478, "protein": 38.7, "carbs": 68, "fat": 4.8, "tag": "Asian"},
+    ],
+    "snack": [
+        {"name": "Apple & Nuts", "emoji": "🍎", "ingredients": ["Apple", "Nuts"], "calories": 268, "protein": 5.5, "carbs": 31, "fat": 16.3, "tag": "Satisfying"},
+        {"name": "Yogurt Cup", "emoji": "🥛", "ingredients": ["Yogurt"], "calories": 100, "protein": 17, "carbs": 6, "fat": 0.7, "tag": "Light"},
+        {"name": "Banana", "emoji": "🍌", "ingredients": ["Banana"], "calories": 105, "protein": 1.3, "carbs": 27, "fat": 0.4, "tag": "Quick"},
+        {"name": "Protein Shake", "emoji": "🧃", "ingredients": ["Protein Shake"], "calories": 150, "protein": 25, "carbs": 7, "fat": 3, "tag": "Fitness"},
+        {"name": "Cheese & Crackers", "emoji": "🧀", "ingredients": ["Cheese", "Bread"], "calories": 192, "protein": 10, "carbs": 15.4, "fat": 10, "tag": "Savory"},
+        {"name": "Smoothie", "emoji": "🥤", "ingredients": ["Smoothie"], "calories": 200, "protein": 5, "carbs": 42, "fat": 2, "tag": "Refreshing"},
+        {"name": "Chocolate & Nuts", "emoji": "🍫", "ingredients": ["Chocolate", "Nuts"], "calories": 323, "protein": 7, "carbs": 23, "fat": 25, "tag": "Treat"},
+        {"name": "Orange & Yogurt", "emoji": "🍊", "ingredients": ["Orange", "Yogurt"], "calories": 162, "protein": 18.2, "carbs": 21, "fat": 0.9, "tag": "Vitamin C"},
+    ],
+}
+
+DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def generate_meal_plan(calorie_target: float, macro_pref: str = "balanced") -> dict:
+    """
+    Generate a 7-day meal plan targeting the given daily calorie goal.
+    Picks meals greedily: breakfast + snack fixed, lunch picked, dinner adjusted.
+    """
+    plan = {}
+    rng = random.Random()  # fresh rng for variety
+
+    # Shuffle all pools so every generation is different
+    breakfasts = MEAL_POOL["breakfast"][:]
+    lunches    = MEAL_POOL["lunch"][:]
+    dinners    = MEAL_POOL["dinner"][:]
+    snacks     = MEAL_POOL["snack"][:]
+    rng.shuffle(breakfasts)
+    rng.shuffle(lunches)
+    rng.shuffle(dinners)
+    rng.shuffle(snacks)
+
+    today = date.today()
+    # Start plan from today's Monday
+    days_since_monday = today.weekday()
+    week_start = today - timedelta(days=days_since_monday)
+
+    for i, day_name in enumerate(DAYS_OF_WEEK):
+        day_date = week_start + timedelta(days=i)
+
+        bf    = breakfasts[i % len(breakfasts)]
+        lunch = lunches[i % len(lunches)]
+        snack = snacks[i % len(snacks)]
+
+        # Pick dinner closest to remaining calorie budget
+        used = bf["calories"] + lunch["calories"] + snack["calories"]
+        remaining = calorie_target - used
+        best_dinner = min(dinners, key=lambda d: abs(d["calories"] - remaining))
+
+        total = bf["calories"] + lunch["calories"] + snack["calories"] + best_dinner["calories"]
+        total_protein = bf["protein"] + lunch["protein"] + snack["protein"] + best_dinner["protein"]
+        total_carbs = bf["carbs"] + lunch["carbs"] + snack["carbs"] + best_dinner["carbs"]
+        total_fat = bf["fat"] + lunch["fat"] + snack["fat"] + best_dinner["fat"]
+        adherence = round(min((total / calorie_target) * 100, 100) if calorie_target else 0, 1)
+
+        plan[day_name] = {
+            "date": day_date.strftime("%Y-%m-%d"),
+            "date_display": day_date.strftime("%b %d"),
+            "is_today": day_date == today,
+            "is_past": day_date < today,
+            "breakfast": bf,
+            "lunch": lunch,
+            "dinner": best_dinner,
+            "snack": snack,
+            "total_calories": round(total, 1),
+            "total_protein": round(total_protein, 1),
+            "total_carbs": round(total_carbs, 1),
+            "total_fat": round(total_fat, 1),
+            "adherence": adherence,
+        }
+
+    return plan
+
+
+# ---------------------------------------------------------------------------
+# Meal Plan Routes
+# ---------------------------------------------------------------------------
+
+@app.route("/meal-plan", methods=["GET"])
+def meal_plan():
+    stats = get_today_stats()
+    settings_obj = stats["settings"]
+
+    today = date.today()
+    days_since_monday = today.weekday()
+    week_start = today - timedelta(days=days_since_monday)
+
+    # Load existing plan for this week, or generate on first visit
+    existing = WeeklyMealPlan.query.filter_by(week_start=week_start).order_by(WeeklyMealPlan.id.desc()).first()
+    if existing:
+        plan = json.loads(existing.plan_json)
+        plan_id = existing.id
+        calorie_target = existing.calorie_target
+    else:
+        plan = generate_meal_plan(settings_obj.daily_calorie_goal)
+        new_plan = WeeklyMealPlan(
+            week_start=week_start,
+            plan_json=json.dumps(plan),
+            calorie_target=settings_obj.daily_calorie_goal,
+        )
+        db.session.add(new_plan)
+        db.session.commit()
+        plan_id = new_plan.id
+        calorie_target = settings_obj.daily_calorie_goal
+
+    week_total_cal = sum(plan[d]["total_calories"] for d in plan)
+    week_avg_cal   = round(week_total_cal / 7, 1)
+
+    return render_template(
+        "meal_plan.html",
+        plan=plan,
+        days=DAYS_OF_WEEK,
+        stats=stats,
+        plan_id=plan_id,
+        calorie_target=calorie_target,
+        week_start=week_start.strftime("%b %d"),
+        week_end=(week_start + timedelta(days=6)).strftime("%b %d, %Y"),
+        week_avg_cal=week_avg_cal,
+        active_page="meal_plan",
+    )
+
+
+@app.route("/meal-plan/regenerate", methods=["POST"])
+def regenerate_meal_plan():
+    settings_obj = UserSettings.query.first()
+    goal = float(request.form.get("calorie_target", settings_obj.daily_calorie_goal if settings_obj else 2000))
+
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+
+    # Delete any existing plan for this week
+    WeeklyMealPlan.query.filter_by(week_start=week_start).delete()
+
+    plan = generate_meal_plan(goal)
+    new_plan = WeeklyMealPlan(
+        week_start=week_start,
+        plan_json=json.dumps(plan),
+        calorie_target=goal,
+    )
+    db.session.add(new_plan)
+    db.session.commit()
+
+    return redirect(url_for("meal_plan"))
+
+
+@app.route("/meal-plan/log-day/<day_name>", methods=["POST"])
+def log_meal_plan_day(day_name):
+    """Log all meals for a given day from the current active plan."""
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+    existing = WeeklyMealPlan.query.filter_by(week_start=week_start).order_by(WeeklyMealPlan.id.desc()).first()
+
+    if not existing:
+        return redirect(url_for("meal_plan"))
+
+    plan = json.loads(existing.plan_json)
+    day_data = plan.get(day_name)
+
+    if not day_data:
+        return redirect(url_for("meal_plan"))
+
+    log_date_str = day_data.get("date", today.strftime("%Y-%m-%d"))
+    log_date = date.fromisoformat(log_date_str)
+
+    for slot in ["breakfast", "lunch", "dinner", "snack"]:
+        meal = day_data.get(slot, {})
+        if not meal:
+            continue
+        log = FoodLog(
+            food_name=f"{meal['emoji']} {meal['name']} ({slot.title()})",
+            calories=meal["calories"],
+            protein=meal["protein"],
+            carbs=meal["carbs"],
+            fat=meal["fat"],
+            quantity=1,
+            unit="meal plan serving",
+            log_date=log_date,
+        )
+        db.session.add(log)
+
+    db.session.commit()
+    return redirect(url_for("nutrition"))
 
 
 # ---------------------------------------------------------------------------

@@ -992,6 +992,33 @@ body.light-mode .notif-dropdown {
 input:checked + .toggle-slider { background: var(--primary); }
 input:checked + .toggle-slider::before { transform: translateX(22px); }
 
+/* ============================================================ Meal Planner Cards */
+.meal-day-card {
+  border-radius: var(--border-radius);
+  transition: var(--transition);
+}
+
+.meal-day-card:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.today-card {
+  border: 1.5px solid rgba(124, 58, 237, 0.5) !important;
+  box-shadow: 0 0 30px rgba(124, 58, 237, 0.2);
+}
+
+.past-card {
+  opacity: 0.7;
+}
+
+.past-card:hover {
+  opacity: 0.9;
+}
+
+.meal-day-header:hover {
+  background: var(--glass-hover);
+}
+
 /* ============================================================ Scrollbar */
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
